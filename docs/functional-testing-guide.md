@@ -43,6 +43,23 @@ Complete these checks once for the test site:
 
 If a destination is missing, belongs to another company, or is a group warehouse, submission will fail. Use separate disposable source Delivery Notes for tests that submit or cancel stock transactions.
 
+### Seeded test data on `dktest`
+
+The test site now has an isolated data set ready to use:
+
+| Purpose | Test record |
+|---|---|
+| Company | `Demo Dental Pvt Ltd (Demo)` |
+| Source Delivery Note | `MAT-DN-2026-00001` (submitted; 10 batch units and 10 non-batch units remain available initially) |
+| Batch item / barcode / batch | `DKT-FUNC-BATCH` / `DKT-FUNC-0001` / `DKT-FUNC-BATCH-01` |
+| Non-batch item / barcode | `DKT-FUNC-PLAIN` / `DKT-FUNC-0002` |
+| Item not on the source Delivery Note | `DKT-FUNC-OTHER` / `DKT-FUNC-0003` |
+| Customer | `DKT Functional Test Customer` |
+| Reasons | `DKT Functional Test - Customer Return`; `DKT Functional Test - RTO` |
+| Condition warehouses | `DKT Functional Test QC Hold - DDPLD`; `DKT Functional Test Damaged - DDPLD`; `DKT Functional Test Expired - DDPLD` |
+
+Use the barcode values directly in **Scan Barcode** if there is no physical scanner. Barcode `DKT-FUNC-0003` is intentionally not on the source Delivery Note and is useful for the wrong-item test. No Return Gate Entries have been pre-created or submitted, so the first tester can start with a clean return workflow. The initial remaining quantities will decrease as successful test entries are submitted.
+
 ## 4. What the user enters
 
 Create a new **Return Gate Entry** and fill in:

@@ -4,6 +4,8 @@ A warehouse executive scans each returned parcel (customer return or RTO) and it
 
 Built for **Frappe v15 / ERPNext v15**.
 
+For the warehouse workflow, setup checklist, and fast functional acceptance tests, see the [Functional User Guide and Test Plan](docs/functional-testing-guide.md).
+
 ## Install
 
 ```bash

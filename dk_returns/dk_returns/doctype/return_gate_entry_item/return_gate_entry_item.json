@@ -1,0 +1,31 @@
+{
+ "actions": [],
+ "creation": "2026-12-21 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": ["item_code", "item_name", "batch_no", "qty", "column_break_1", "item_condition", "target_warehouse", "rate", "delivery_note_item", "remarks"],
+ "fields": [
+  {"columns": 3, "fieldname": "item_code", "fieldtype": "Link", "in_list_view": 1, "label": "Item Code", "options": "Item", "reqd": 1},
+  {"fetch_from": "item_code.item_name", "fieldname": "item_name", "fieldtype": "Data", "label": "Item Name", "read_only": 1},
+  {"columns": 2, "fieldname": "batch_no", "fieldtype": "Link", "in_list_view": 1, "label": "Batch", "options": "Batch"},
+  {"columns": 1, "default": "1", "fieldname": "qty", "fieldtype": "Float", "in_list_view": 1, "label": "Qty", "non_negative": 1, "reqd": 1},
+  {"fieldname": "column_break_1", "fieldtype": "Column Break"},
+  {"columns": 2, "default": "Good", "fieldname": "item_condition", "fieldtype": "Select", "in_list_view": 1, "label": "Condition", "options": "Good\nDamaged\nExpired\nWrong item", "reqd": 1},
+  {"columns": 2, "fieldname": "target_warehouse", "fieldtype": "Link", "in_list_view": 1, "label": "Target Warehouse", "options": "Warehouse", "read_only": 1},
+  {"description": "Original selling rate (base currency) of the delivery line, used for the report value.", "fieldname": "rate", "fieldtype": "Currency", "hidden": 1, "label": "Original Rate", "options": "Company:company:default_currency", "read_only": 1},
+  {"fieldname": "delivery_note_item", "fieldtype": "Data", "hidden": 1, "label": "Delivery Note Item", "read_only": 1, "search_index": 1},
+  {"fieldname": "remarks", "fieldtype": "Small Text", "label": "Remarks"}
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-21 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "DK Returns",
+ "name": "Return Gate Entry Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

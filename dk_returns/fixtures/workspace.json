@@ -1,0 +1,48 @@
+[
+ {
+  "doctype": "Workspace",
+  "name": "Returns",
+  "label": "Returns",
+  "title": "Returns",
+  "module": "DK Returns",
+  "public": 1,
+  "is_hidden": 0,
+  "icon": "stock",
+  "sequence_id": 30.0,
+  "parent_page": "",
+  "content": "[{\"id\": \"dkhdr1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Returns</b></span>\", \"col\": 12}}, {\"id\": \"dknc01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Gate Entries Received Today\", \"col\": 4}}, {\"id\": \"dksp01\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"dksc01\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Return Gate Entry\", \"col\": 3}}, {\"id\": \"dksc02\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Returns by Reason and Condition\", \"col\": 3}}, {\"id\": \"dksc03\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Returns Settings\", \"col\": 3}}]",
+  "shortcuts": [
+   {
+    "type": "DocType",
+    "link_to": "Return Gate Entry",
+    "label": "Return Gate Entry",
+    "doc_view": "List",
+    "color": "Grey"
+   },
+   {
+    "type": "Report",
+    "link_to": "Returns by Reason and Condition",
+    "label": "Returns by Reason and Condition",
+    "report_ref_doctype": "Return Gate Entry",
+    "color": "Grey"
+   },
+   {
+    "type": "DocType",
+    "link_to": "Returns Settings",
+    "label": "Returns Settings",
+    "color": "Grey"
+   }
+  ],
+  "number_cards": [
+   {
+    "number_card_name": "Gate Entries Received Today",
+    "label": "Gate Entries Received Today"
+   }
+  ],
+  "links": [],
+  "charts": [],
+  "quick_lists": [],
+  "custom_blocks": [],
+  "roles": []
+ }
+]

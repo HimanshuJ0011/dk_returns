@@ -1,0 +1,11 @@
+[
+ {
+  "doctype": "Client Script",
+  "name": "Return Gate Entry - Lock Delivery Note",
+  "dt": "Return Gate Entry",
+  "view": "Form",
+  "enabled": 1,
+  "module": "DK Returns",
+  "script": "// Hide the Delivery Note once items are scanned, so the delivery can't change underneath them.\nfunction dk_toggle_dn(frm) {\n\tfrm.toggle_display(\"delivery_note\", !(frm.doc.items || []).length);\n}\n\nfrappe.ui.form.on(\"Return Gate Entry\", {\n\trefresh: dk_toggle_dn,\n\tonload_post_render: dk_toggle_dn,\n});\n\nfrappe.ui.form.on(\"Return Gate Entry Item\", {\n\titems_add: dk_toggle_dn,\n\titems_remove: dk_toggle_dn,\n});\n"
+ }
+]

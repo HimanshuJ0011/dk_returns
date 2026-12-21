@@ -1,0 +1,26 @@
+[
+ {
+  "doctype": "Print Format",
+  "name": "Return Receipt",
+  "doc_type": "Return Gate Entry",
+  "module": "DK Returns",
+  "standard": "No",
+  "custom_format": 1,
+  "print_format_type": "Jinja",
+  "print_format_builder": 0,
+  "raw_printing": 0,
+  "disabled": 0,
+  "default_print_language": "en",
+  "font_size": 9,
+  "margin_top": 8.0,
+  "margin_bottom": 8.0,
+  "margin_left": 8.0,
+  "margin_right": 8.0,
+  "page_number": "Hide",
+  "align_labels_right": 0,
+  "show_section_headings": 0,
+  "line_breaks": 0,
+  "absolute_value": 0,
+  "html": "<meta name=\"pdfkit-page-size\" content=\"A5\">\n<meta name=\"pdfkit-orientation\" content=\"Portrait\">\n<style>\n\t.rr { font-size: 9pt; line-height: 1.3; }\n\t.rr-head { display: table; width: 100%; border-bottom: 1px solid #333; padding-bottom: 4px; }\n\t.rr-head > div { display: table-cell; vertical-align: top; }\n\t.rr-head .rr-code { text-align: right; width: 45%; }\n\t.rr-head .rr-code img { height: 34px; max-width: 100%; }\n\t.rr h3 { font-size: 12pt; margin: 6px 0; text-align: center; }\n\t.rr table { width: 100%; border-collapse: collapse; }\n\t.rr-meta td { padding: 1px 3px; }\n\t.rr-items { margin-top: 6px; }\n\t.rr-items th, .rr-items td { border: 1px solid #999; padding: 2px 4px; font-size: 8.5pt; }\n\t.rr-items th { background: #eee; }\n\t.rr-sign { margin-top: 28px; display: table; width: 100%; }\n\t.rr-sign > div { display: table-cell; width: 50%; text-align: center; }\n\t.rr-sign span { display: inline-block; border-top: 1px solid #333; width: 80%; padding-top: 2px; }\n</style>\n{% set company = frappe.db.get_value(\"Company\", doc.company, [\"company_name\", \"phone_no\", \"email\"], as_dict=True) %}\n<div class=\"rr\">\n\t<div class=\"rr-head\">\n\t\t<div>\n\t\t\t<b style=\"font-size: 11pt\">{{ company.company_name }}</b><br>\n\t\t\t{% if company.phone_no %}{{ company.phone_no }}{% endif %}\n\t\t\t{% if company.email %} &middot; {{ company.email }}{% endif %}\n\t\t</div>\n\t\t<div class=\"rr-code\">\n\t\t\t<img src=\"{{ barcode_data_uri(doc.name) }}\"><br>\n\t\t\t<b>{{ doc.name }}</b>\n\t\t</div>\n\t</div>\n\t<h3>{{ _(\"Return Receipt\") }}</h3>\n\t<table class=\"rr-meta\">\n\t\t<tr><td><b>{{ _(\"AWB\") }}</b></td><td>{{ doc.awb_number }}</td><td><b>{{ _(\"Courier\") }}</b></td><td>{{ doc.courier or \"\" }}</td></tr>\n\t\t<tr><td><b>{{ _(\"Customer\") }}</b></td><td>{{ doc.customer_name or doc.customer }}</td><td><b>{{ _(\"Delivery Note\") }}</b></td><td>{{ doc.delivery_note }}</td></tr>\n\t\t<tr><td><b>{{ _(\"Received On\") }}</b></td><td>{{ frappe.utils.format_datetime(doc.received_on, \"dd-MM-yyyy HH:mm\") }}</td><td><b>{{ _(\"Reason\") }}</b></td><td>{{ doc.return_reason }}</td></tr>\n\t</table>\n\t<table class=\"rr-items\">\n\t\t<thead><tr><th style=\"width:5%\">#</th><th>{{ _(\"Item\") }}</th><th style=\"width:20%\">{{ _(\"Batch\") }}</th><th style=\"width:9%\">{{ _(\"Qty\") }}</th><th style=\"width:16%\">{{ _(\"Condition\") }}</th></tr></thead>\n\t\t<tbody>\n\t\t{% for row in doc.items %}\n\t\t\t<tr>\n\t\t\t\t<td>{{ row.idx }}</td>\n\t\t\t\t<td>{{ row.item_code }}{% if row.item_name and row.item_name != row.item_code %}<br><small>{{ row.item_name }}</small>{% endif %}</td>\n\t\t\t\t<td>{{ row.batch_no or \"-\" }}</td>\n\t\t\t\t<td style=\"text-align:right\">{{ frappe.utils.fmt_money(row.qty, precision=0) }}</td>\n\t\t\t\t<td>{{ row.item_condition }}</td>\n\t\t\t</tr>\n\t\t{% endfor %}\n\t\t</tbody>\n\t</table>\n\t<div class=\"rr-sign\">\n\t\t<div><span>{{ _(\"Received by (Warehouse)\") }}</span></div>\n\t\t<div><span>{{ _(\"Courier / Customer\") }}</span></div>\n\t</div>\n</div>\n"
+ }
+]

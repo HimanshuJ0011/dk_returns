@@ -1,0 +1,30 @@
+[
+ {
+  "doctype": "Return Reason",
+  "name": "Wrong item",
+  "reason_name": "Wrong item",
+  "return_type": "Customer Return",
+  "active": 1
+ },
+ {
+  "doctype": "Return Reason",
+  "name": "Damaged in transit",
+  "reason_name": "Damaged in transit",
+  "return_type": "Customer Return",
+  "active": 1
+ },
+ {
+  "doctype": "Return Reason",
+  "name": "Customer changed mind",
+  "reason_name": "Customer changed mind",
+  "return_type": "Customer Return",
+  "active": 1
+ },
+ {
+  "doctype": "Return Reason",
+  "name": "RTO – customer not available",
+  "reason_name": "RTO – customer not available",
+  "return_type": "RTO",
+  "active": 1
+ }
+]

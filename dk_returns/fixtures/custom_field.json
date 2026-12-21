@@ -1,0 +1,46 @@
+[
+ {
+  "doctype": "Custom Field",
+  "name": "Delivery Note-dk_returned_qty",
+  "dt": "Delivery Note",
+  "fieldname": "dk_returned_qty",
+  "fieldtype": "Float",
+  "label": "Returned Qty",
+  "insert_after": "return_against",
+  "read_only": 1,
+  "no_copy": 1,
+  "allow_on_submit": 1,
+  "print_hide": 1,
+  "module": "DK Returns",
+  "description": "Total qty returned against this delivery (all standard returns, incl. gate entries)."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Delivery Note-dk_return_gate_entry",
+  "dt": "Delivery Note",
+  "fieldname": "dk_return_gate_entry",
+  "fieldtype": "Link",
+  "options": "Return Gate Entry",
+  "label": "Return Gate Entry",
+  "insert_after": "dk_returned_qty",
+  "read_only": 1,
+  "no_copy": 1,
+  "print_hide": 1,
+  "module": "DK Returns",
+  "depends_on": "eval:doc.is_return"
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Delivery Note Item-dk_returned_qty",
+  "dt": "Delivery Note Item",
+  "fieldname": "dk_returned_qty",
+  "fieldtype": "Float",
+  "label": "Returned Qty (DK)",
+  "insert_after": "returned_qty",
+  "read_only": 1,
+  "no_copy": 1,
+  "allow_on_submit": 1,
+  "print_hide": 1,
+  "module": "DK Returns"
+ }
+]

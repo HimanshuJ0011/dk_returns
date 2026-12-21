@@ -1,0 +1,18 @@
+[project]
+name = "dk_returns"
+authors = [{ name = "Dentalkart Assignment" }]
+description = "Returns Gate Entry for ERPNext v15"
+requires-python = ">=3.10"
+readme = "README.md"
+dynamic = ["version"]
+dependencies = [
+    "python-barcode~=0.15.1",
+]
+
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+[tool.bench.frappe-dependencies]
+frappe = ">=15.0.0,<16.0.0"
+erpnext = ">=15.0.0,<16.0.0"

@@ -72,7 +72,7 @@ Create a new **Return Gate Entry** and fill in:
 - **Received On**: defaults to the current date and time.
 - **Items**: scan or add each returned item, then confirm quantity, batch, condition, and target warehouse.
 
-The Customer, Customer Name, and Return Type are fetched from the selected Delivery Note and Return Reason. Once item rows have been added, the Delivery Note field is hidden to prevent switching the source document underneath the scanned rows. Remove all rows first if the wrong Delivery Note was selected.
+The Customer, Customer Name, and Return Type are fetched from the selected Delivery Note and Return Reason. The Delivery Note stays visible and becomes read-only once an item is selected, preventing the source from changing underneath the rows. Remove all item rows first if the wrong Delivery Note was selected.
 
 ### Scanning an item
 

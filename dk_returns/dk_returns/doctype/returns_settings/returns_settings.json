@@ -1,0 +1,33 @@
+{
+ "actions": [],
+ "creation": "2026-12-21 10:00:00.000000",
+ "description": "Maps each item condition recorded at the returns gate to the warehouse it should go to.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["warehouse_section", "good_warehouse", "damaged_warehouse", "column_break_wh", "expired_warehouse", "wrong_item_warehouse"],
+ "fields": [
+  {"fieldname": "warehouse_section", "fieldtype": "Section Break", "label": "Target Warehouse by Condition"},
+  {"description": "Good items go to a QC hold, never straight to sellable stock.", "fieldname": "good_warehouse", "fieldtype": "Link", "label": "Good", "options": "Warehouse"},
+  {"fieldname": "damaged_warehouse", "fieldtype": "Link", "label": "Damaged", "options": "Warehouse"},
+  {"fieldname": "column_break_wh", "fieldtype": "Column Break"},
+  {"fieldname": "expired_warehouse", "fieldtype": "Link", "label": "Expired", "options": "Warehouse"},
+  {"fieldname": "wrong_item_warehouse", "fieldtype": "Link", "label": "Wrong Item", "options": "Warehouse"}
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-21 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "DK Returns",
+ "name": "Returns Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {"create": 1, "email": 1, "print": 1, "read": 1, "role": "System Manager", "share": 1, "write": 1},
+  {"create": 1, "email": 1, "print": 1, "read": 1, "role": "Stock Manager", "share": 1, "write": 1},
+  {"read": 1, "role": "Returns Executive"},
+  {"read": 1, "role": "Stock User"}
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

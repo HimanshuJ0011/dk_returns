@@ -11,19 +11,23 @@ For the warehouse workflow, setup checklist, and fast functional acceptance test
 ```bash
 cd frappe-bench
 bench get-app <this-repo-url>
-bench --site <site> install-app dk_returns     # installs doctypes, fixtures, role, default settings
+bench --site <site> install-app dk_returns     # installs doctypes, fixtures and role permissions
 bench --site <site> migrate
 ```
 
-After install, open **Returns Settings** and check the warehouse for each condition. If warehouses named *Returns QC Hold*, *Damaged* and *Expired* exist in the default company, they are filled in automatically.
+After install, open **Returns Settings** and map each condition to a leaf warehouse in the relevant company. Warehouse names are site-specific and are not hard-coded or populated automatically.
 
 ### Tests
 
 ```bash
 bench --site <site> set-config allow_tests true
+bench --site <site> migrate
+bench --site <site> run-tests --module dk_returns.tests.test_returns_flow
+# Run all dk_returns tests:
 bench --site <site> run-tests --app dk_returns
+bench --site <site> set-config allow_tests false
 ```
-The tests create their own company (`_DK Test Company`), warehouses, items, batches, stock and Delivery Notes.
+`test_returns_flow.py` creates uniquely named `_Test` company, warehouses, items, batches, stock, reasons, and Delivery Notes inside every test. It does not depend on manually created Part A records. The targeted command should report four tests passing (`Ran 4 tests ... OK`). After installing or updating the app on a fresh site, run `bench --site <site> migrate` before the tests. Restore `allow_tests` to its previous value after the run.
 
 ## What's inside
 
@@ -35,25 +39,25 @@ The tests create their own company (`_DK Test Company`), warehouses, items, batc
 | Scan API (one call per scan) | `dk_returns/api/scan.py` |
 | Returned qty / batch helpers | `dk_returns/utils/returns.py` |
 | Delivery Note hooks (`doc_events`) | `dk_returns/overrides/delivery_note.py` |
-| Role + permissions + defaults on install | `dk_returns/install.py` |
+| Role + read permissions on install | `dk_returns/install.py` |
 | Report "Returns by Reason and Condition" | `dk_returns/dk_returns/report/...` |
 | Fixtures: print format, number card, workspace, custom fields, client script, reasons | `dk_returns/fixtures/` |
-| Tests | `return_gate_entry/test_return_gate_entry.py` |
+| Tests | `tests/test_returns_flow.py`, `return_gate_entry/test_return_gate_entry.py` |
 
 ### Extra fields (beyond the minimum)
 - **Company** on the gate entry: needed to check that the Delivery Note belongs to the same company and to filter the DN picker.
 - **Customer Name** and **Return Type** (fetched): shown in the list and on the print.
 - **Rate** (hidden) on the item: the original base selling rate, kept for the report value.
-- **Wrong item warehouse** in Returns Settings: the spec lists 4 conditions but only 3 warehouses. It defaults to Returns QC Hold.
+- **Wrong item warehouse** is configured separately in Returns Settings; the assessment maps it to Returns QC Hold.
 - Custom field **Delivery Note → Return Gate Entry** (on the return DN): traceability back to the gate entry.
 
 ### Design notes
 - **Already returned** = submitted return Delivery Notes (`dn_detail`) + submitted Credit Notes with Update Stock (`Sales Invoice Item.dn_detail`). Gate entries are **not** added on top, because each submitted gate entry already has a submitted return DN and adding both would count the return twice.
-- **Batches in v15** live in *Serial and Batch Bundles*. The batch check accepts any batch in the delivered line's bundle, or its `batch_no`. The return rows set `use_serial_batch_fields = 1` + `batch_no`, and ERPNext builds the bundle on submit. Install switches on *Stock Settings → Use Serial / Batch Fields*.
+- **Batches in v15** live in *Serial and Batch Bundles*. Validation checks that the batch was delivered on that line and that its own remaining quantity is not exceeded. The return rows set `use_serial_batch_fields = 1` + `batch_no`, and ERPNext builds the bundle on submit. Install switches on *Stock Settings → Use Serial / Batch Fields*.
 - **Atomic submit**: the return DN is created inside `on_submit`, in the same request transaction. Any error rolls back both. There is no `frappe.db.commit()` anywhere.
 - **Cancel**: `on_cancel` cancels the return DN first. If ERPNext refuses (stock already moved, invoiced, etc.), the cancel is blocked with a clear message and everything rolls back. Cancelling the return DN directly from its own form is also blocked; you have to go through the gate entry.
 - **Permissions**: Returns Executive can create, submit and delete drafts, but not cancel. Stock Manager can cancel and amend. The return DN is inserted with `ignore_permissions`, because the permission on the gate entry is what controls the action. The executive only gets *read* on Delivery Note, Item, Batch, Customer and Warehouse (added on install with `add_permission`, which keeps the standard perms).
-- **Scan speed**: one `frappe.call` per scan. The time is logged to the browser console and shown in the green toast. *Fill in your measured timing here* (typically ~30–80 ms on a local bench).
+- **Scan speed**: one `frappe.call` per scan. The time is logged to the browser console and shown in the green toast. On this local `dktest` browser session, five successful scans took 105–369 ms (median 167 ms); six total scans, including one wrong-item scan, made six scan-method requests.
 
 ### Report: why a Script Report
 The spec asks for a Query Report. A Query Report passes filters to SQL as `%(customer)s`, and the desk does not send empty filters, so leaving *Customer* or *Reason* blank raises a `KeyError`. I shipped it as a **standard Script Report** in the app instead: same filters and columns, the SQL lives in code, and it is version-controlled.
@@ -89,7 +93,7 @@ With *Pick Serial / Batch Based On = Expiry*, ERPNext's batch auto-selection on 
 - **Keep as configuration**: the print format layout, the workspace and number card, the Return Reason records, and the Returns Settings warehouse mapping. Business users change these without a deploy.
 
 ## Skipped / next
-- Per-batch over-return check when one delivery line holds several batches. The check is per line; the scan picks the first delivered batch.
+- When one Delivery Note line contains several batches, the scan suggests the first delivered batch; the user can change it, and per-batch remaining quantity is validated on save.
 - Returns Settings is a single doctype, so it covers one company. Next step would be a child table keyed by company.
 - Uniqueness of AWB is checked in code, not with a DB unique index, so two simultaneous submits could race.
 - No serial-number items.

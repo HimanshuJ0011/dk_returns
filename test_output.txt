@@ -1,0 +1,72 @@
+
+test_batch_over_return_is_refused_even_when_line_quantity_remains (dk_returns.dk_returns.doctype.return_gate_entry.test_return_gate_entry.TestReturnGateEntry) (7.88s)
+.
+test_cancel_reverses_stock (dk_returns.dk_returns.doctype.return_gate_entry.test_return_gate_entry.TestReturnGateEntry) (14.1s)
+.
+test_duplicate_awb_is_refused (dk_returns.dk_returns.doctype.return_gate_entry.test_return_gate_entry.TestReturnGateEntry) (4.93s)
+.
+test_failed_submit_rolls_back_created_return_document (dk_returns.dk_returns.doctype.return_gate_entry.test_return_gate_entry.TestReturnGateEntry) (4.22s)
+.
+test_mixed_conditions_go_to_right_warehouses_and_batches (dk_returns.dk_returns.doctype.return_gate_entry.test_return_gate_entry.TestReturnGateEntry) (5.05s)
+.
+test_original_dn_cannot_be_cancelled_while_gate_entry_submitted (dk_returns.dk_returns.doctype.return_gate_entry.test_return_gate_entry.TestReturnGateEntry) (5.02s)
+.
+test_over_return_is_refused (dk_returns.dk_returns.doctype.return_gate_entry.test_return_gate_entry.TestReturnGateEntry) (3.91s)
+.
+test_scan (dk_returns.dk_returns.doctype.return_gate_entry.test_return_gate_entry.TestReturnGateEntry) (2.94s)
+.
+test_standard_return_reduces_gate_entry_available_quantity (dk_returns.dk_returns.doctype.return_gate_entry.test_return_gate_entry.TestReturnGateEntry) (3.97s)
+.
+test_wrong_batch_is_refused (dk_returns.dk_returns.doctype.return_gate_entry.test_return_gate_entry.TestReturnGateEntry) (2.56s)
+.
+----------------------------------------------------------------------
+Ran 10 tests in 77.112s
+
+OK
+
+Manual browser checks — 2026-12-22, dktest at localhost:8001
+- Valid batch scan: DK-SYR-A2 added with batch TB-0001, qty 1.
+- Duplicate scan: same row quantity incremented to 2.
+- Non-batch scan: DK-MASK-50 added with no batch.
+- Wrong-item scan: DK-ETCH-37 showed the wrong-item message and added no row.
+- Scan before selecting a Delivery Note: showed "Select the Delivery Note first." and made 0 scan-method requests.
+- D5: Delivery Note field hid after the first item was added.
+- Six scans with a Delivery Note selected (five valid, one wrong item) made six scan-method requests.
+- Successful scan response times: 283, 115, 105, 369, 167 ms; median 167 ms, range 105-369 ms.
+- All browser checks used unsaved drafts; they were discarded without saving.
+
+Site state after tests
+- allow_tests: false
+- Returns Settings: Good -> Returns QC Hold - DDPL; Damaged -> Damaged - DDPL;
+  Expired -> Expired - DDPL; Wrong item -> Returns QC Hold - DDPL.
+- No Return Gate Entry was saved by the manual browser checks.
+
+Automated integration tests — 2026-12-22
+- Focused command: bench --site dktest run-tests --module dk_returns.tests.test_returns_flow --skip-before-tests
+- Result: Ran 4 tests in 123.521s; OK.
+- Full app command: bench --site dktest run-tests --app dk_returns --skip-before-tests
+- Result: Ran 14 tests in 197.726s; OK.
+- The normal test command first stopped before running tests because the installed
+  India Compliance before_tests hook rejected its Supplier Group fixture. Skipping
+  that unrelated hook allowed the focused and full dk_returns suites to run.
+- allow_tests was restored to false after testing.
+
+Focused run output:
+test_cancel_reverses_stock (dk_returns.tests.test_returns_flow.TestReturnsFlow) (30.5s)
+.
+test_mixed_conditions_return (dk_returns.tests.test_returns_flow.TestReturnsFlow) (28.2s)
+.
+test_over_return_refused (dk_returns.tests.test_returns_flow.TestReturnsFlow) (29.7s)
+.
+test_wrong_batch_refused (dk_returns.tests.test_returns_flow.TestReturnsFlow) (30.0s)
+.
+----------------------------------------------------------------------
+Ran 4 tests in 123.521s
+
+OK
+
+Full app run output summary:
+----------------------------------------------------------------------
+Ran 14 tests in 197.726s
+
+OK

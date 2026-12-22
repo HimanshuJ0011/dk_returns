@@ -9,7 +9,12 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from dk_returns.dk_returns.doctype.returns_settings.returns_settings import get_condition_warehouse_map
-from dk_returns.utils.returns import get_delivery_note_items, get_line_batches, get_returned_qty_map
+from dk_returns.utils.returns import (
+	get_delivery_note_items,
+	get_line_batches,
+	get_returned_batch_qty_map,
+	get_returned_qty_map,
+)
 
 # Fields that must not be copied from the mapped return row: batch/serial data is
 # set again from the gate entry row, and the rest is per-document bookkeeping.
@@ -152,8 +157,11 @@ class ReturnGateEntry(Document):
 	def validate_qty(self):
 		dn_items = self.get_dn_items()
 		qty_by_line = defaultdict(float)
+		qty_by_batch = defaultdict(float)
 		for row in self.items:
 			qty_by_line[row.delivery_note_item] += flt(row.qty)
+			if row.batch_no:
+				qty_by_batch[(row.delivery_note_item, row.batch_no)] += flt(row.qty)
 
 		already_returned = get_returned_qty_map(qty_by_line.keys())
 		for line_name, qty in qty_by_line.items():
@@ -171,6 +179,31 @@ class ReturnGateEntry(Document):
 						max(available, 0),
 						line.qty,
 						flt(already_returned.get(line_name)),
+					),
+					title=_("Over-return"),
+				)
+
+		already_returned_by_batch = get_returned_batch_qty_map(
+			{line_name for line_name, _ in qty_by_batch}
+		)
+		for (line_name, batch_no), qty in qty_by_batch.items():
+			line = dn_items[line_name]
+			delivered = flt(get_line_batches(line).get(batch_no))
+			already_returned = flt(already_returned_by_batch.get((line_name, batch_no)))
+			available = delivered - already_returned
+			if flt(qty, 6) > flt(available, 6):
+				frappe.throw(
+					_(
+						"{0} batch {1} (line {2}): returning {3} but only {4} can be returned "
+						"(delivered {5}, already returned {6})."
+					).format(
+						frappe.bold(line.item_code),
+						frappe.bold(batch_no),
+						line.idx,
+						qty,
+						max(available, 0),
+						delivered,
+						already_returned,
 					),
 					title=_("Over-return"),
 				)

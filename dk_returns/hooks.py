@@ -11,9 +11,9 @@ after_install = "dk_returns.install.after_install"
 
 doc_events = {
 	"Delivery Note": {
-		"before_cancel": "dk_returns.overrides.delivery_note.before_cancel",
+		"before_cancel": "dk_returns.overrides.delivery_note.block_delivery_note_cancel",
 		"on_submit": "dk_returns.overrides.delivery_note.update_returned_qty",
-		"on_cancel": "dk_returns.overrides.delivery_note.update_returned_qty",
+		"on_cancel": "dk_returns.overrides.delivery_note.on_cancel",
 	}
 }
 

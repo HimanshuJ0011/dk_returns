@@ -1,155 +1,293 @@
-# DK Returns: Functional User Guide and Test Plan
+# DK Returns: Setup, Testing Guide and Answers
 
-This guide is for warehouse and QA users validating the **DK Returns** app in ERPNext v15. It covers the return-gate workflow, expected stock effects, reports, printing, and common validation checks.
+For the Dentalkart ERPNext assignment, on ERPNext v15.
 
-> **Use a test site.** Submitting a Return Gate Entry creates and submits a stock-moving return Delivery Note immediately. Do not run these tests against live inventory unless the business has approved the transactions.
+**How to read this:** work through it top to bottom. All names, prices and GSTINs are sample data. "Expected" figures are calculated from that data, not observed on your site, so compare them with your ledgers and record what you see. The app code was not reviewed.
 
-## 1. Open the Returns workspace
+**Deadline:** the PDF is dated 21 Dec and allows 3 calendar days, so plan for about 24 Dec and confirm the exact date.
 
-On the `dktest` bench site, open the ERPNext Desk and select the **Returns** workspace. Its shortcuts are:
+## 0. Fix these first
 
-- **Return Gate Entry**: receive and process a parcel.
-- **Returns by Reason and Condition**: review submitted return activity.
-- **Returns Settings**: configure destination warehouses (Stock Manager/System Manager only).
+Differences between your earlier guide and the PDF:
 
-For a remote VS Code workspace, forward port `8001` in the VS Code **Ports** panel before using `http://localhost:8001/app/home` from your laptop browser. Sign in with an ERPNext user that has access to the site.
+| # | PDF asks | Earlier guide says | Action |
+|---|---|---|---|
+| 1 | **Hide** Delivery Note once there are items (D5) | Field stays visible, read-only | Change the client script |
+| 2 | New company `Demo Dental Pvt Ltd` | Uses `Demo Dental Pvt Ltd (Demo)` | Create your own company |
+| 3 | Part A done by hand: 5 batch/expiry items, buying, selling, GST | Seeded `DKT-FUNC-*` data | Follow sections 2 to 5 |
+| 4 | Batch must be one delivered on the line | Multi-batch lines are a known boundary | Run test T9 |
+| 5 | Tell them the scan time | Not mentioned | Measure it (section 8) |
 
-## 2. Roles and access
+For D5, the script should do something like this on refresh and whenever rows are added or removed:
 
-| Role | Main access |
+```js
+frm.toggle_display("delivery_note", !(frm.doc.items || []).some(r => r.item_code));
+```
+
+## 1. Site setup
+
+```bash
+bench new-site dktest
+bench --site dktest install-app erpnext
+bench get-app india_compliance https://github.com/resilient-tech/india-compliance --branch version-15
+bench --site dktest install-app india_compliance
+bench --site dktest install-app dk_returns
+```
+
+If `dktest` already holds seeded data, use a new site name. India Compliance provides the HSN and GST fields.
+
+### Company
+| Field | Value |
 |---|---|
-| Returns Executive | Create, edit, submit, print, and read Return Gate Entries; read the linked ERPNext masters and Delivery Notes. Cannot cancel or amend. |
-| Stock Manager | Full Return Gate Entry access, including cancel/amend; can maintain Return Reasons and Returns Settings. |
-| System Manager | Full access, including setup and permissions. |
-| Stock User | Read and report access only. |
+| Name | Demo Dental Pvt Ltd |
+| Abbreviation | DDPL |
+| Currency / Country | INR / India |
+| Perpetual Inventory | Enabled |
+| Address state / GSTIN | Maharashtra / `27AAACD1234E1Z9` (dummy) |
 
-Ask an administrator to assign the required role to the test user. A user also needs read access to the original Delivery Note, its items, and the related masters.
+### Settings (copy this table into your README)
+| Where | Setting | Value | Why |
+|---|---|---|---|
+| Company | Enable Perpetual Inventory | On | Stock movements post to the general ledger |
+| Stock Settings | Activate Serial / Batch No for Item (if shown) | On | Allows batches |
+| Stock Settings | Pick Serial / Batch Based On | **Expiry** | FEFO |
+| Stock Settings | Auto Create Serial and Batch Bundle for Outward | On | Picks batches automatically |
+| Stock Settings | Use Serial / Batch Fields | On | Simple batch entry on rows |
+| Buying Settings | Bill for Rejected Quantity in Purchase Invoice | Off | Do not pay for the 2 rejected units |
+| GST Settings | Company GST accounts, HSN validation | Check | Correct CGST/SGST/IGST |
 
-## 3. Check setup before testing
+## 2. Part A1: Masters
 
-Complete these checks once for the test site:
+### Warehouses (leaf, under `All Warehouses - DDPL`)
+`Main Store`, `Returns QC Hold`, `Damaged`, `Expired`
 
-1. **Returns Settings**: set a leaf (non-group) warehouse for each condition:
-   - Good
-   - Damaged
-   - Expired
-   - Wrong Item
+### Items
+Item Group `Products`, UOM `Nos`, Maintain Stock on. For batch items turn on **Has Batch No** and **Has Expiry Date**. Add the barcode in the Barcodes table and leave Barcode Type blank.
 
-   Each warehouse must belong to the same company selected on the Return Gate Entry. By default, Good and Wrong Item may both use **Returns QC Hold**. Good items are not sent straight to sellable stock.
-2. **Return Reason**: make sure the required reason is active. Sample reasons may include *Wrong item*, *Damaged in transit*, *Customer changed mind*, and *RTO - customer not available*. The reason's Return Type is fetched onto the entry.
-3. **Test source Delivery Note**: use a submitted, non-return Delivery Note for the same company. It must contain the test item and have returnable quantity remaining.
-4. **Items and barcodes**: for scan tests, each test Item needs an Item Barcode record. Use a batch-tracked item delivered with a known batch for batch tests; use a non-batch item for the no-batch test.
-5. **Stock**: ensure the original Delivery Note and the return destination warehouses are valid for stock transactions.
+| Item code | Name | HSN | Batch | Barcode | Buy | Sell |
+|---|---|---|---|---|---|---|
+| DD-COMP-A2 | Composite Syringe A2 4g | 30064000 | Yes | DD000001 | 400 | 650 |
+| DD-GIC-15 | Glass Ionomer Cement 15g | 30064000 | Yes | DD000002 | 600 | 900 |
+| DD-GLOVE-M | Nitrile Gloves Medium (100) | 40151900 | Yes | DD000003 | 250 | 400 |
+| DD-PROPHY-200 | Prophy Paste Mint 200g | 33061020 | Yes | DD000004 | 200 | 320 |
+| DD-MIRROR-05 | Mouth Mirror No. 5 | 90184900 | **No** | DD000005 | 80 | 150 |
 
-If a destination is missing, belongs to another company, or is a group warehouse, submission will fail. Use separate disposable source Delivery Notes for tests that submit or cancel stock transactions.
+Set the **GST 5%** Item Tax Template on each item (create it if missing). HSN codes and rates here are for test data only: confirm them in the GST HSN Code list and with a current rate schedule, as GST rates changed in September 2025.
 
-### Seeded test data on `dktest`
-
-The test site now has an isolated data set ready to use:
-
-| Purpose | Test record |
-|---|---|
-| Company | `Demo Dental Pvt Ltd (Demo)` |
-| Source Delivery Note | `MAT-DN-2026-00001` (submitted; 10 batch units and 10 non-batch units remain available initially) |
-| Batch item / barcode / batch | `DKT-FUNC-BATCH` / `DKT-FUNC-0001` / `DKT-FUNC-BATCH-01` |
-| Non-batch item / barcode | `DKT-FUNC-PLAIN` / `DKT-FUNC-0002` |
-| Item not on the source Delivery Note | `DKT-FUNC-OTHER` / `DKT-FUNC-0003` |
-| Customer | `DKT Functional Test Customer` |
-| Reasons | `DKT Functional Test - Customer Return`; `DKT Functional Test - RTO` |
-| Condition warehouses | `DKT Functional Test QC Hold - DDPLD`; `DKT Functional Test Damaged - DDPLD`; `DKT Functional Test Expired - DDPLD` |
-
-Use the barcode values directly in **Scan Barcode** if there is no physical scanner. Barcode `DKT-FUNC-0003` is intentionally not on the source Delivery Note and is useful for the wrong-item test. No Return Gate Entries have been pre-created or submitted, so the first tester can start with a clean return workflow. The initial remaining quantities will decrease as successful test entries are submitted.
-
-## 4. What the user enters
-
-Create a new **Return Gate Entry** and fill in:
-
-- **Company**: defaults from the user's default Company; it must match the source Delivery Note.
-- **AWB Number**: required; use a unique value for each submitted entry.
-- **Courier**: optional.
-- **Delivery Note**: select the original submitted delivery, not a return Delivery Note.
-- **Return Reason**: required and active.
-- **Received On**: defaults to the current date and time.
-- **Items**: scan or add each returned item, then confirm quantity, batch, condition, and target warehouse.
-
-The Customer, Customer Name, and Return Type are fetched from the selected Delivery Note and Return Reason. The Delivery Note stays visible and becomes read-only once an item is selected, preventing the source from changing underneath the rows. Remove all item rows first if the wrong Delivery Note was selected.
-
-### Scanning an item
-
-1. Select the Delivery Note before scanning.
-2. Scan/type the barcode in **Scan Barcode**.
-3. The app finds the Item Barcode, checks that the item exists on that Delivery Note, and adds a row or increments the matching item-and-batch row by one.
-4. A scanned row defaults to **Good**; change the condition if inspection shows otherwise. The target warehouse should update from Returns Settings.
-5. Confirm the batch and quantity before saving. For a line with multiple delivered batches, explicitly verify the batch is one of the batches on that line.
-
-The app shows an orange alert if the scanned quantity exceeds the remaining quantity; the server also blocks an over-return at validation. Unknown barcodes, items not on the source Delivery Note, and scans before selecting a Delivery Note are rejected.
-
-Manual item rows are also available. The item must still be on the selected Delivery Note, and a batch-tracked line must use a batch delivered on that line.
-
-## 5. Save, submit, and verify stock
-
-1. Click **Save** to keep the entry as a draft. A saved entry with items normally shows **Received**; no return stock movement has happened yet.
-2. Review every row, then click **Submit**.
-3. On successful submission, status becomes **Returned** and the app creates a linked, submitted **return Delivery Note**. Open it using the **View > Return Delivery Note** button.
-4. Confirm the return Delivery Note is marked as a return against the selected original Delivery Note. Its returned item rows should use negative quantities and the configured destination warehouses.
-5. Check the Stock Ledger / warehouse balances: returned quantity should enter the mapped condition warehouse, not automatically return to sellable Main Store. The original delivery's returned-quantity fields are refreshed when available.
-
-Submitting the gate entry records the stock return only. It does **not** create a Sales Invoice credit note, refund, or customer payment. Finance processes any refund/credit note separately.
-
-## 6. Fast functional test checklist
-
-Run these checks in a test site with disposable source documents. Record the Return Gate Entry and generated return Delivery Note IDs for each successful test.
-
-| ID | Test | Expected result |
+### Batches (create with these expiry dates)
+| Batch | Item | Expiry |
 |---|---|---|
-| F01 | Scan an item on a submitted Delivery Note; leave condition as Good; save and submit. | Entry becomes Returned; linked return Delivery Note is submitted against the original; stock goes to the Good warehouse (normally Returns QC Hold). |
-| F02 | Return separate quantities with Damaged, Expired, and Wrong Item conditions. | Each row goes to its configured warehouse. |
-| F03 | Return a non-batch item. | No batch is required; stock goes to the selected condition warehouse. |
-| F04 | Scan a barcode not in Item Barcode, then scan an item not on the selected Delivery Note. | Clear error; invalid item is not accepted. |
-| F05 | Enter a batch that was not delivered on that Delivery Note line. | Save/submit is rejected with a wrong-batch validation error. |
-| F06 | Submit an entry, then attempt another submitted entry with the same AWB. | Duplicate AWB is rejected. |
-| F07 | Try zero/negative quantity, no item rows, or a total quantity greater than the original delivered quantity. | Validation blocks the entry; no return Delivery Note or stock movement is created. |
-| F08 | Submit one entry, then create another return that exceeds the remaining quantity. | The second entry is blocked; already submitted return Delivery Notes (and stock-updating credit notes, if any) count against the remaining quantity. |
-| F09 | As Returns Executive, try to cancel a submitted entry. As Stock Manager, cancel it. | Executive cannot cancel. Stock Manager cancellation cancels the linked return Delivery Note and sets entry status to Cancelled. |
-| F10 | While a gate entry is submitted, try to cancel the original Delivery Note or cancel the generated return Delivery Note directly. | Both direct cancellations are blocked; cancel through the Return Gate Entry. |
-| F11 | Open **Returns by Reason and Condition** and filter by date range, then optionally Customer and Return Reason. | Only submitted entries in the selected range appear; verify Entries, Units, and value by reason/condition. |
-| F12 | Print a submitted entry using **Return Receipt**. | Receipt shows AWB/courier, customer, source Delivery Note, received time, reason, item, batch, quantity, condition, entry barcode, and signature lines. |
-| F13 | Open the Returns workspace number card. | **Gate Entries Received Today** counts today's non-cancelled entries. |
+| COMP-LATE | DD-COMP-A2 | 30-06-2028 |
+| COMP-EARLY | DD-COMP-A2 | 30-06-2027 |
+| GIC-B1 | DD-GIC-15 | 31-12-2027 |
+| GLOVE-B1 | DD-GLOVE-M | 31-12-2029 |
+| PROPHY-B1 | DD-PROPHY-200 | 30-09-2027 |
 
-For F09, an optional cancellation-guard test can move or invoice the returned stock first, then attempt to cancel the entry. The app should block the cancellation until downstream stock/invoice documents are cancelled. Use disposable test data only.
+Creating COMP-LATE first shows that picking follows expiry, not arrival order.
 
-### Report interpretation
+### Parties and price lists
+| Record | Name | State | GSTIN (dummy) |
+|---|---|---|---|
+| Supplier | Acme Dental Supplies | Maharashtra | `27AAACS5678K1ZT` |
+| Customer 1 | Smile Care Clinic | Maharashtra | `27AAACM4321L1ZJ` |
+| Customer 2 | Bright Teeth Dental | Karnataka | `29AAACP8765M1ZM` |
 
-The report groups by Return Reason and item Condition. **Entries** is the number of distinct submitted gate entries in each group; **Units** is the sum of returned quantities; **Value** uses the original selling rate and is not the stock valuation or refund amount. The To Date filter includes that whole date.
+Give each an address with a PIN code matching the state. Create price lists `DD Buying` (Buying) and `DD Selling` (Selling), then add the Item Prices above.
 
-## 7. Expected statuses and controls
+## 3. Part A2: Buying
 
-- **Draft**: new/unsaved entry.
-- **Received**: saved entry with received items but not yet submitted; no return stock movement yet.
-- **Returned**: submitted entry; linked return Delivery Note has been created and submitted.
-- **Cancelled**: gate entry was cancelled and its linked return Delivery Note was cancelled.
+**1. Purchase Order** to Acme, target `Main Store`, in-state GST template.
 
-The original Delivery Note cannot be cancelled while a submitted Return Gate Entry refers to it. A generated return Delivery Note cannot be cancelled directly; use the gate entry so the records stay in sync.
+| Item | Qty | Rate | Amount |
+|---|---|---|---|
+| DD-COMP-A2 | 100 | 400 | 40,000 |
+| DD-GIC-15 | 50 | 600 | 30,000 |
+| DD-GLOVE-M | 100 | 250 | 25,000 |
+| DD-PROPHY-200 | 60 | 200 | 12,000 |
+| DD-MIRROR-05 | 50 | 80 | 4,000 |
 
-## 8. Common issues
+Expected: net 1,11,000; CGST 2,775; SGST 2,775; total **1,16,550**.
 
-| Symptom | Check |
+**2. Purchase Receipt** from the PO (Create > Purchase Receipt):
+- Split composite into two rows: COMP-LATE 60 and COMP-EARLY 40.
+- Gloves: Accepted 98, Rejected 2, Rejected Warehouse `Damaged`, batch GLOVE-B1.
+- Assign the batch on every other batch row.
+
+Check: Main Store has composite 100, GIC 50, gloves 98, prophy 60, mirror 50. Damaged has 2 gloves (expected at zero value).
+
+**3. Purchase Invoice** from the receipt. Expected: net 1,10,500; GST 5,525; total **1,16,025**.
+
+## 4. Part A3: Selling
+
+**Sales Orders**, source `Main Store`, price list `DD Selling`:
+
+| SO | Customer | Lines | Net | Tax | Total |
+|---|---|---|---|---|---|
+| SO1 | Smile Care | COMP 20, GLOVE 10, MIRROR 5 | 17,750 | CGST 443.75 + SGST 443.75 | 18,637.50 |
+| SO2 | Bright Teeth | COMP 50, GIC 10, PROPHY 10 | 44,700 | IGST 2,235 | 46,935 |
+
+**Delivery Notes:** create DN1 from SO1 and **submit it before** creating DN2 from SO2. Leave batches blank so ERPNext picks them.
+
+Expected FEFO result:
+- DN1: COMP-EARLY 20
+- DN2: COMP-EARLY 20 + COMP-LATE 30 (one line, two batches)
+
+Open the Serial and Batch Bundle on each line and take a screenshot.
+
+**Sales Invoices:** create one from each DN, with Update Stock off.
+
+Stock afterwards: composite 30 (all COMP-LATE), GIC 40, gloves 88, prophy 50, mirror 45.
+
+**README text for FEFO:** "Each batch has an expiry date, and Stock Settings > Pick Serial / Batch Based On is set to Expiry. With automatic bundle creation on, the Delivery Note takes the earliest-expiring batch first and splits a line across batches when needed."
+
+## 5. Part A4: One standard return by hand
+
+1. Open DN1 > Create > Sales Return.
+2. Keep only DD-COMP-A2, qty **-1**, warehouse `Returns QC Hold`, batch COMP-EARLY.
+3. Submit. Then open View > Stock Ledger and View > Accounting Ledger.
+
+**Expected write-up** (verify, then add your document number):
+- **Document:** one return Delivery Note against DN1, plus its Serial and Batch Bundle.
+- **Stock ledger:** +1 DD-COMP-A2 into Returns QC Hold, incoming rate ₹400.
+- **General ledger:** debit the QC Hold stock account (usually Stock In Hand) ₹400, credit Cost of Goods Sold ₹400. No revenue, GST or receivable entry.
+- **Batch:** COMP-EARLY, because that is the batch DN1 delivered. A return must trace to what was sent out.
+- **Stock value:** rises by ₹400, the original cost, not the ₹650 selling price. COGS falls by ₹400.
+- **Money:** the customer still owes the invoiced amount until finance raises a credit note (₹650 + ₹32.50 GST), with Update Stock **off**.
+
+## 6. Part A5: Answers
+
+**1. Return against a Delivery Note vs a Credit Note with Update Stock**
+
+A return Delivery Note records only the goods coming back: stock ledger, plus stock value and COGS. A Credit Note is a return Sales Invoice: it reverses revenue, GST and what the customer owes. With Update Stock ticked, it also receives the goods, in one document.
+
+For a business that invoices at dispatch with one document (a Sales Invoice with Update Stock), I would use a Credit Note with Update Stock, so stock, GST and receivable cannot get out of step. Where dispatch is a Delivery Note followed by an invoice, as in this assignment, I would use a return Delivery Note when the warehouse receives the parcel, and a Credit Note without Update Stock once finance approves. This lets the warehouse record condition without deciding the refund. The risk is a forgotten credit note, so returns awaiting credit should be reported. Never move the same stock with both.
+
+**2. Why not return straight into Main Store?**
+
+Main Store is sellable stock. A returned item may be damaged, tampered with, expired or wrongly stored, and could be shipped to another clinic. With FEFO, a returned near-expiry batch would also be picked first. Hold it in QC until someone inspects it.
+
+**3. What does perpetual inventory change for warehouse transfers?**
+
+Every stock movement updates the stock accounts as it happens. A transfer between warehouses linked to different accounts debits the destination account and credits the source. If both use the same account, there is no net change in the general ledger. Either way, a plain transfer at cost changes neither total stock value nor profit.
+
+## 7. Parts B and D: Checks
+
+**Return Reasons:** Wrong item, Damaged in transit, Customer changed mind (Customer Return); RTO – customer not available (RTO). All Active.
+
+**Returns Settings:** Good → Returns QC Hold; Damaged → Damaged; Expired → Expired; Wrong item → Returns QC Hold (the PDF does not specify this one, so say you chose it).
+
+**Users:** one with `Returns Executive`, one with `Stock Manager`, neither with System Manager.
+
+| Check | Pass when |
 |---|---|
-| Delivery Note is missing in the picker | It must be submitted, not itself a return, and belong to the selected Company. Confirm the user has Delivery Note read permission. |
-| Scan says barcode is unknown | Add/check the barcode under the Item's barcodes and ensure it is saved. |
-| Scan says item was not on the Delivery Note | Use the correct original Delivery Note or scan only an item delivered on it. |
-| Target warehouse is blank or submit fails | Configure all condition warehouses in Returns Settings; verify company and that each is a leaf warehouse. |
-| Batch validation fails | Choose a batch actually present on the selected Delivery Note item line. |
-| Over-return validation fails | Check previously submitted returns and reduce the combined quantity to the remaining amount. |
-| Cancellation is blocked | Use a Stock Manager; cancel downstream stock movements or invoices first, if any. |
-| Report is empty | Widen the received-date range and confirm the gate entries are submitted. |
-| `localhost:8001` refuses connection on a laptop | Forward remote port `8001` in VS Code's Ports panel, then reopen the URL. |
+| DocTypes | Custom is off; JSON files are in the app |
+| Naming | `RGE-.YYYY.-.#####` |
+| AWB, Customer, Return document, Target warehouse | Unique among submitted; the other three read-only |
+| Delivery Note Item | Hidden and filled |
+| Hook | `doc_events` in `hooks.py` blocks cancel of the original DN |
+| Fixtures | Listed in `hooks.py` and files present in the repo |
+| Return Receipt | Company header, entry barcode, AWB, customer, batch, qty, condition, signature; **10 rows fit on one A5 page** |
+| Report | Filters: date range, customer, reason. Columns: reason, condition, entries, units, value |
+| Delivery Note | Read-only Returned qty updates on submit and cancel |
+| Workspace | Three shortcuts and the number card |
 
-## 9. Known boundaries for acceptance testing
+## 8. Part C: Test run
 
-- Return Reasons classify the entry as Customer Return or RTO; the app does not automate refunds or credit notes.
-- Serial-number items are not supported by this workflow.
-- Settings hold one condition-to-warehouse mapping per site; multi-company-specific mappings are not supported.
-- Quantity validation is against the original Delivery Note item line. For a line delivered across multiple batches, do not treat it as a complete per-batch remaining-quantity control; verify batches carefully.
-- Scanning prefers the first matching Delivery Note line with quantity remaining and the first batch on that line. Verify the selected line/batch when the original delivery has repeated item lines or multiple batches.
-- AWB uniqueness is checked against submitted entries in application validation, not by a database unique constraint.
+Use DN1 (after A4: composite returnable 19, gloves 10, mirror 5).
+
+### T1: Mixed-condition return (use this for the recording)
+AWB `AWB-1001`, DN1, reason Damaged in transit. Scan, then set quantities and conditions. If a scan adds to an existing row, add a manual row for the second condition.
+
+| Item | Batch | Qty | Condition | Target | Value at sell | Value at cost |
+|---|---|---|---|---|---|---|
+| COMP | COMP-EARLY | 4 | Good | Returns QC Hold | 2,600 | 1,600 |
+| COMP | COMP-EARLY | 2 | Expired | Expired | 1,300 | 800 |
+| GLOVE | GLOVE-B1 | 3 | Damaged | Damaged | 1,200 | 750 |
+| MIRROR | none | 2 | Wrong item | Returns QC Hold | 300 | 160 |
+
+Submit. Expected:
+- Status Returned, with one submitted return DN linked.
+- Balances: QC Hold composite 5 (includes the A4 unit) and mirror 2; Expired composite 2; Damaged gloves 5.
+- Stock value rises by ₹3,310.
+- Report: 11 units, value ₹5,400, 1 entry in each of the four groups.
+
+### Other tests
+
+| ID | Do this | Expected |
+|---|---|---|
+| T2 | Scan the same barcode twice on a new draft | One row, qty 2, one server call per scan |
+| T3 | Scan `DD000002` (GIC) on DN1 | Red message, no row |
+| T4 | Scan `XXXX`; scan before choosing a DN | Clear error |
+| T5 | New entry, COMP 14 (only 13 remain) | Refused, nothing created |
+| T6 | COMP with batch COMP-LATE on DN1 | Wrong-batch error |
+| T7 | Reuse `AWB-1001` | Refused |
+| T8 | Draft or cancelled DN, or another company's DN | Refused |
+| T9 | On DN2, return 25 of COMP-EARLY (only 20 delivered) | **Should be refused.** If accepted, add a per-batch limit |
+| T10 | Two rows for one DN line that together exceed the limit | Refused (rows are summed) |
+| T11 | Cancel as Returns Executive, then as Stock Manager | First blocked; second cancels the return DN and reverses stock |
+| T12 | Cancel DN1 while T1 is submitted | Blocked with a clear message |
+| T13 | Invoice the return DN (Credit Note), then cancel the gate entry | Blocked with a clear message |
+| T14 | Force a submit failure (for example, make a target warehouse a group in Returns Settings on a draft) | No return DN, no ledger entries, entry still draft |
+
+Run T11 last, or on a second entry, so T1 stays available for the recording.
+
+**T14 note:** this may fail at validation, before the return is created. To prove rollback, temporarily raise an exception after the return DN is submitted inside `on_submit`, confirm nothing remains, then remove it.
+
+**Scan time:** open browser DevTools > Network, scan five times, and note the time of the scan method call. Report the typical value and your machine.
+
+### Automated tests
+```bash
+bench --site dktest set-config allow_tests true
+bench --site dktest run-tests --app dk_returns 2>&1 | tee test_output.txt
+```
+At least four tests creating their own data: mixed-condition return (warehouses and batches), over-return refused, wrong batch refused, cancel reverses stock. With India Compliance installed, test items may need HSN codes and the test company may need GST details.
+
+### Fresh-install check (do this before submitting)
+```bash
+bench --site dktest export-fixtures --app dk_returns
+bench new-site dkfresh
+bench --site dkfresh install-app erpnext
+bench --site dkfresh install-app india_compliance
+bench --site dkfresh install-app dk_returns
+```
+Confirm the role, print format, report, custom field, workspace, number card and client script all exist. Complete the ERPNext setup wizard before testing transactions.
+
+## 9. README material
+
+### Configuration or code in production?
+| Item | Choice | Reason |
+|---|---|---|
+| Print format | Code (standard Jinja file in the app) | Versioned and reviewed |
+| Query report | Code | SQL needs review and tests |
+| Returned qty field | Code (custom field created by the app) | The logic depends on it |
+| Workspace and number card | Configuration, exported | Users rearrange them |
+| Hide Delivery Note | Code (the DocType's own JS) | Part of the form's behaviour, on our own DocType |
+| Returns Settings values | Configuration per site | Warehouse names differ |
+
+The assignment asks for these as fixtures; this table is your production opinion.
+
+### What I skipped / would do next
+Keep only what is true for your build:
+- Automatic credit notes and refunds
+- Serial-numbered items
+- Per-company warehouse mapping
+- Database-level protection against two simultaneous submits with the same AWB or delivery line
+- Per-batch remaining quantity (remove if T9 passes)
+
+## 10. Recording (10 minutes maximum) and submission
+
+| Time | Show |
+|---|---|
+| 0:00–2:30 | Masters, settings, PO > PR > PI, SO > DN > SI, FEFO batches, manual return |
+| 2:30–6:00 | Scan, wrong-item error, submit T1 |
+| 6:00–7:30 | Return DN and Stock Ledger |
+| 7:30–9:00 | Report and Return Receipt |
+| 9:00–10:00 | Cancel block and test output |
+
+- [ ] Git repository with small, meaningful commits; reviewers added as viewers
+- [ ] README: setup, Part A notes and answers, settings, skipped items, next steps
+- [ ] Fixtures and tests committed
+- [ ] `test_output.txt` showing a pass
+- [ ] Screen recording
+
+For the live walkthrough, be ready to explain the over-return query, how rollback works, and why cancel order matters. Practise one small change, such as adding a new condition.

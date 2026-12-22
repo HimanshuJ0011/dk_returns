@@ -69,7 +69,10 @@ frappe.ui.form.on("Return Gate Entry Item", {
 
 function add_scanned_item(frm, d, ms) {
 	let row = (frm.doc.items || []).find(
-		(r) => r.item_code === d.item_code && (r.batch_no || "") === (d.batch_no || "")
+		(r) =>
+			r.delivery_note_item === d.delivery_note_item &&
+			r.item_code === d.item_code &&
+			(r.batch_no || "") === (d.batch_no || "")
 	);
 
 	if (row) {

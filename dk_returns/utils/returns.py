@@ -1,5 +1,7 @@
 """Quantity and batch helpers shared by the gate entry, the scan API and the Delivery Note hooks."""
 
+from collections import defaultdict
+
 import frappe
 from frappe.utils import flt
 
@@ -43,6 +45,54 @@ def get_returned_qty_map(dn_details: list[str] | set[str]) -> dict[str, float]:
 	for dn_detail, qty in rows:
 		returned[dn_detail] = returned.get(dn_detail, 0.0) + flt(qty)
 	return returned
+
+
+def get_returned_batch_qty_map(dn_details: list[str] | set[str]) -> dict[tuple[str, str], float]:
+	"""Return submitted quantities by original Delivery Note Item and batch."""
+	dn_details = tuple(d for d in set(dn_details or ()) if d)
+	if not dn_details:
+		return {}
+
+	rows = frappe.db.sql(
+		"""
+		select return_item.dn_detail, return_item.batch_no, return_item.qty,
+			return_item.stock_qty, return_item.serial_and_batch_bundle
+		from `tabDelivery Note Item` return_item
+		inner join `tabDelivery Note` return_dn on return_dn.name = return_item.parent
+		where return_dn.docstatus = 1 and return_dn.is_return = 1
+			and return_item.dn_detail in %(details)s
+		union all
+		select return_item.dn_detail, return_item.batch_no, return_item.qty,
+			return_item.stock_qty, return_item.serial_and_batch_bundle
+		from `tabSales Invoice Item` return_item
+		inner join `tabSales Invoice` return_invoice on return_invoice.name = return_item.parent
+		where return_invoice.docstatus = 1 and return_invoice.is_return = 1
+			and return_invoice.update_stock = 1 and return_item.dn_detail in %(details)s
+		""",
+		{"details": dn_details},
+		as_dict=True,
+	)
+
+	bundle_ids = list({row.serial_and_batch_bundle for row in rows if row.serial_and_batch_bundle})
+	batch_entries = defaultdict(list)
+	if bundle_ids:
+		for entry in frappe.get_all(
+			"Serial and Batch Entry",
+			filters={"parent": ["in", bundle_ids]},
+			fields=["parent", "batch_no", "qty"],
+		):
+			batch_entries[entry.parent].append(entry)
+
+	returned = defaultdict(float)
+	for row in rows:
+		entries = batch_entries.get(row.serial_and_batch_bundle, [])
+		if entries:
+			for entry in entries:
+				if entry.batch_no:
+					returned[(row.dn_detail, entry.batch_no)] += abs(flt(entry.qty))
+		elif row.batch_no:
+			returned[(row.dn_detail, row.batch_no)] += abs(flt(row.stock_qty or row.qty))
+	return dict(returned)
 
 
 def get_line_batches(dn_item) -> dict[str, float]:

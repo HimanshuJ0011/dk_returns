@@ -4,7 +4,7 @@ from frappe import _
 from dk_returns.utils.returns import update_dn_returned_qty
 
 
-def before_cancel(doc, method=None):
+def block_delivery_note_cancel(doc, method=None):
 	if not doc.is_return:
 		entry = frappe.db.get_value(
 			"Return Gate Entry", {"delivery_note": doc.name, "docstatus": 1}, "name"
@@ -27,6 +27,11 @@ def before_cancel(doc, method=None):
 				),
 				title=_("Cannot cancel"),
 			)
+
+
+def on_cancel(doc, method=None):
+	block_delivery_note_cancel(doc, method)
+	update_returned_qty(doc, method)
 
 
 def update_returned_qty(doc, method=None):

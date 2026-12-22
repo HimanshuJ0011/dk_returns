@@ -1,11 +1,14 @@
 # Copyright (c) 2026, Dentalkart and contributors
 # For license information, please see license.txt
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, add_years, flt, getdate, nowdate
 
 from dk_returns.api.scan import scan_item
+from dk_returns.utils.returns import get_line_batches, get_returned_qty_map
 
 # The tests build all their own data; don't let Frappe auto-create test records for links.
 test_ignore = ["Delivery Note", "Item", "Batch", "Customer", "Warehouse", "Company", "Return Reason"]
@@ -29,6 +32,8 @@ class TestReturnGateEntry(FrappeTestCase):
 		frappe.set_user("Administrator")
 		make_test_masters()
 		frappe.db.set_single_value("Stock Settings", "use_serial_batch_fields", 1)
+		frappe.db.set_single_value("Stock Settings", "auto_create_serial_and_batch_bundle_for_outward", 1)
+		frappe.db.set_single_value("Stock Settings", "pick_serial_and_batch_based_on", "Expiry")
 		settings = frappe.get_single("Returns Settings")
 		settings.update(
 			{
@@ -91,6 +96,27 @@ class TestReturnGateEntry(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			make_gate_entry(self.dn, [(BATCH_ITEM, BATCH_2, 1, "Good")])
 
+	def test_batch_over_return_is_refused_even_when_line_quantity_remains(self):
+		dn = make_delivery_note([(BATCH_ITEM, 8, None)])
+		line = dn.items[0]
+		delivered_batches = get_line_batches(line)
+		self.assertEqual(set(delivered_batches), {BATCH_1, BATCH_2})
+		self.assertLess(delivered_batches[BATCH_1], line.qty)
+
+		with self.assertRaises(frappe.ValidationError):
+			make_gate_entry(
+				dn,
+				[(BATCH_ITEM, BATCH_1, delivered_batches[BATCH_1] + 1, "Good")],
+			)
+
+	def test_standard_return_reduces_gate_entry_available_quantity(self):
+		line = next(row for row in self.dn.items if row.item_code == BATCH_ITEM)
+		make_standard_return(self.dn, line.name, 3)
+		self.assertEqual(get_returned_qty_map([line.name])[line.name], 3)
+
+		with self.assertRaises(frappe.ValidationError):
+			make_gate_entry(self.dn, [(BATCH_ITEM, BATCH_1, 3, "Good")])
+
 	# 4
 	def test_cancel_reverses_stock(self):
 		before = snapshot()
@@ -101,6 +127,30 @@ class TestReturnGateEntry(FrappeTestCase):
 		self.assertEqual(entry.status, "Cancelled")
 		self.assertEqual(frappe.db.get_value("Delivery Note", entry.return_document, "docstatus"), 2)
 		self.assertEqual(snapshot(), before)
+
+	def test_failed_submit_rolls_back_created_return_document(self):
+		entry = make_gate_entry(self.dn, [(BATCH_ITEM, BATCH_1, 1, "Good")], submit=False)
+		created_return_docs = []
+		original = type(entry).make_return_delivery_note
+
+		def create_then_fail(doc):
+			return_doc = original(doc)
+			created_return_docs.append(return_doc.name)
+			frappe.throw("Injected failure after return Delivery Note submission.")
+
+		savepoint = "return_gate_submit_rollback"
+		frappe.db.savepoint(savepoint)
+		try:
+			with patch.object(type(entry), "make_return_delivery_note", create_then_fail):
+				with self.assertRaises(frappe.ValidationError):
+					entry.submit()
+		finally:
+			frappe.db.rollback(save_point=savepoint)
+
+		entry.reload()
+		self.assertEqual(entry.docstatus, 0)
+		self.assertEqual(len(created_return_docs), 1)
+		self.assertFalse(frappe.db.exists("Delivery Note", created_return_docs[0]))
 
 	def test_duplicate_awb_is_refused(self):
 		make_gate_entry(self.dn, [(BATCH_ITEM, BATCH_1, 1, "Good")], awb="AWB-DUP-1")
@@ -215,6 +265,17 @@ def make_delivery_note(rows):
 	return dn
 
 
+def make_standard_return(dn, dn_detail, qty):
+	from erpnext.controllers.sales_and_purchase_return import make_return_doc
+
+	return_dn = make_return_doc("Delivery Note", dn.name)
+	return_dn.set("items", [row for row in return_dn.items if row.dn_detail == dn_detail])
+	return_dn.items[0].qty = -qty
+	return_dn.insert()
+	return_dn.submit()
+	return return_dn
+
+
 def get_price_list():
 	return frappe.db.get_value("Price List", {"selling": 1, "enabled": 1}, "name") or frappe.get_doc(
 		{"doctype": "Price List", "price_list_name": "_DK Selling", "selling": 1, "currency": "INR"}
@@ -242,26 +303,38 @@ def make_test_masters():
 			frappe.get_doc({"doctype": "Warehouse", "warehouse_name": name, "company": COMPANY}).insert()
 
 	item_group = frappe.db.get_value("Item Group", {"is_group": 0}, "name") or "All Item Groups"
+	hsn_code = None
+	if frappe.get_meta("Item").has_field("gst_hsn_code"):
+		hsn_code = frappe.db.get_value("GST HSN Code", {"hsn_code": "30064000"}, "name")
+		if not hsn_code:
+			frappe.throw("HSN/SAC code 30064000 must exist for India Compliance tests.")
+
 	for item_code, has_batch, barcode in (
 		(BATCH_ITEM, 1, "8901234500017"),
 		(PLAIN_ITEM, 0, "8901234500024"),
 		(OTHER_ITEM, 0, "8901234500031"),
 	):
-		if not frappe.db.exists("Item", item_code):
-			frappe.get_doc(
-				{
-					"doctype": "Item",
-					"item_code": item_code,
-					"item_name": item_code,
-					"item_group": item_group,
-					"stock_uom": "Nos",
-					"is_stock_item": 1,
-					"has_batch_no": has_batch,
-					"has_expiry_date": has_batch,
-					"shelf_life_in_days": 365 if has_batch else 0,
-					"barcodes": [{"barcode": barcode}],
-				}
-			).insert()
+		item_values = {
+			"item_code": item_code,
+			"item_name": item_code,
+			"item_group": item_group,
+			"stock_uom": "Nos",
+			"is_stock_item": 1,
+			"has_batch_no": has_batch,
+			"has_expiry_date": has_batch,
+			"shelf_life_in_days": 365 if has_batch else 0,
+			"barcodes": [{"barcode": barcode}],
+		}
+		if hsn_code:
+			item_values["gst_hsn_code"] = hsn_code
+
+		if frappe.db.exists("Item", item_code):
+			item = frappe.get_doc("Item", item_code)
+			if hsn_code and not item.gst_hsn_code:
+				item.gst_hsn_code = hsn_code
+				item.save()
+		else:
+			frappe.get_doc({"doctype": "Item", **item_values}).insert()
 
 	for batch_id, expiry in ((BATCH_1, add_days(nowdate(), 90)), (BATCH_2, add_days(nowdate(), 300))):
 		if not frappe.db.exists("Batch", batch_id):
